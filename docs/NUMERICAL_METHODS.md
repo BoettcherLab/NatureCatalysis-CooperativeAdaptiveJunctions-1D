@@ -1,6 +1,6 @@
 # Numerical methods and equation-to-code guide
 
-This guide connects the BA-clarified SI to the actual implementation. The physical steady equations and baseline inputs are unchanged. SI labels such as `eq:poisson` below identify equations in the supplied LaTeX source, independently of rendered equation numbers.
+The equations below follow the transport, carrier-transfer and catalyst balance sections of the Supplementary Information (SI). Each section identifies the corresponding Python routine. The [parameter table](NOTATION.md) gives the inputs in the units used by the code.
 
 ## 1. Physical problem and boundary data
 
@@ -32,7 +32,7 @@ $$n_* = \frac{G_{\rm ref}L^2}{\mu_* V_T},\qquad J_* = qG_{\rm ref}L,$$
 
 $$N=n/n_*,\quad P=p/n_*,\quad j_n=J_n/J_*,\quad j_p=J_p/J_*.$$
 
-`Gref` is the fully illuminated uniform generation rate for the current parameter set. The continuation parameter `light_fraction` multiplies that rate, leaving these scales fixed during an individual illumination continuation. The arrays `jn`, `jp` below are dimensionless global conventional currents, not the SI's dimensional local outward-transfer scalars.
+`Gref` is the uniform generation rate at the selected incident intensity. The continuation parameter `light_fraction` multiplies this rate while the density and current scales remain fixed. The arrays `jn` and `jp` denote scaled conventional currents along +x.
 
 The six components in `y` are
 
@@ -54,7 +54,7 @@ $$\frac{d\ell_n}{ds}=\frac{j_n}{m_nN}-d,\qquad
 
 $$\frac{dj_n}{ds}=r-f,\qquad \frac{dj_p}{ds}=f-r,$$
 
-where f=`light_fraction`. The last two equations give spatial constancy of total current. The variables called `mob_n`, `mob_p`, `Apois`, `ND_scaled` and `nscale` store these coefficients.
+where $f$ is `light_fraction`. The last two equations give spatial constancy of total current. The variables called `mob_n`, `mob_p`, `Apois`, `ND_scaled` and `nscale` store these coefficients.
 
 ## 3. The six boundary residuals
 
@@ -66,26 +66,26 @@ j_p(0)=-\kappa_p(P_H-P_{{\rm eq},H}),$$
 $$j_n(1)=-\kappa_n(N_O-N_{{\rm eq},O}),\qquad
 j_p(1)=\kappa_p(P_O-P_{{\rm eq},O}).$$
 
-These are exactly the SI's four geometrical signs in `eq:transfer-signs`, divided by J_*. They appear in `_bc()` as a residual equal to left side minus right side.
+`_bc()` subtracts each right-hand side from the corresponding conventional current. The signs follow from the outward normal at each contact and the carrier charge.
 
 The equilibrium populations are set by each catalyst energy:
 
 $$n_{{\rm eq},i}=N_Ce^{-(E_{{\rm CB},s,i}-E_{{\rm cat},i})/(k_BT)},\quad
 p_{{\rm eq},i}=N_Ve^{-(E_{{\rm cat},i}-E_{{\rm VB},s,i})/(k_BT)}.$$
 
-For conditioning, the code writes N_eq=(n_i/n_*) exp(v−r_i) and P_eq=(n_i/n_*) exp(r_i−v), where r_i=(V_cat,i−U_0)/V_T and U_0=U_CB^ref+V_T ln(N_C/n_i). The n_i prefactor and U_0 offset cancel to give the physical Boltzmann factors above. No extra selectivity factor is present.
+The code evaluates N_eq=(n_i/n_*) exp(v−r_i) and P_eq=(n_i/n_*) exp(r_i−v), where r_i=(V_cat,i−U_0)/V_T and U_0=U_CB^ref+V_T ln(N_C/n_i). The n_i prefactor and U_0 offset cancel to give the physical Boltzmann factors above. 
 
 ## 4. Collocation, initial mesh and residual tolerances
 
-`scipy.integrate.solve_bvp` uses fourth-order collocation, an adaptive mesh and a damped Newton method. No user Jacobian is supplied; SciPy uses forward finite differences. The initial mesh is cosine-clustered,
+`scipy.integrate.solve_bvp` uses fourth-order collocation and a damped Newton iteration with a Jacobian estimated by forward differences. The initial mesh clusters points at the two contacts.
 
 $$s_j=\tfrac12[1-\cos(\pi j/(M-1))],$$
 
-to resolve both depleted contacts. M is an initial mesh size, not the final number of spatial points. Adaptive refinement is allowed up to 180,000 nodes in the main six-variable problem.
+The number of initial points is M. Adaptive refinement can increase the mesh to 180,000 nodes.
 
-SciPy controls an interval RMS residual of the normalized ODE defect (y′−f)/(1+|f|). The `tol` value is dimensionless. It is neither the voltage error nor a guaranteed relative concentration/current error. With no separate `bc_tol`, the componentwise absolute boundary tolerance defaults to `tol`. The status, maximum interval RMS residual, final mesh count and iteration count are written to the validation reports.
+SciPy controls the interval RMS residual of the normalized ODE defect (y′−f)/(1+|f|). The same dimensionless tolerance bounds the absolute boundary residuals. The validation files report status, maximum interval residual, mesh size and iteration count. Mesh refinement provides a separate estimate of the changes in the physical outputs.
 
-Typical settings retained from the solver are:
+The main calculations use the following settings.
 
 | Calculation | Initial nodes | Requested ODE tolerance |
 |---|---:|---:|
@@ -96,20 +96,22 @@ Typical settings retained from the solver are:
 | Thickness continuation endpoints | 1100 | 3e-7 |
 | Intensity continuation endpoints | 900 | 1.2e-6 |
 | BB absolute-reference validation | 1800 | 1e-8 |
+| AA, AB and BA open-circuit trials | 500 | 1e-7 |
+| Final open-circuit profiles for all four architectures | 850 | 1e-8 |
 
-Other seed/root trial calls use the explicit tolerances beside their `solve_state()` calls. The collocation interpolant is sampled at 1801 points for publication profiles and 2401 points for most integrated diagnostics. Those uniform sampling grids are distinct from the adaptive solve mesh.
+The output tables sample the collocation spline at 1,801 points for dark and finite-current profiles and 7,201 points for illuminated open circuit. Most current integrals use a 2,401-point grid.
 
 ## 5. Initial guesses and continuation
 
-`equilibrium_seed()` first solves the two-variable Poisson equilibrium problem at a common catalyst potential and constructs equilibrium carrier densities. When distinct catalyst potentials are required, `solve_state()` changes the contact separation in increments of approximately 0.06 V before turning on illumination. If a direct illuminated solve fails, it attempts eleven logarithmically spaced illumination steps from 1e-4 to the requested light fraction.
+`equilibrium_seed()` first solves Poisson’s equation at a common catalyst potential and calculates the equilibrium carrier densities. For distinct catalyst potentials, `solve_state()` increases their separation in increments of approximately 0.06 V in the dark. If a direct illuminated solve fails, the code approaches the requested light fraction in eleven logarithmic steps starting at 10⁻⁴. When these steps use a looser tolerance, the final solution is refined at the requested tolerance.
 
-`_high_injection_seed()` adds a carrier-density estimate proportional to 2G min(tau_n,tau_p) to an initial guess. It does not impose that carrier density on the converged solution. `_Seed` uses interpolation only to transfer an initial guess onto a new mesh.
+`_high_injection_seed()` estimates the excess carrier density from twice the generation rate times the shorter carrier lifetime. `_Seed` interpolates the resulting initial profile onto the next mesh.
 
-Sensitivity sweeps continue from freshly solved states. To avoid cold-start singular Jacobians at some native-asymmetry points, the sweep driver limits changes in mean/differential bending to 0.025 V and common transfer coefficient to half a decade per continuation step. Each intermediate state is current-balanced at its own parameters; only requested grid endpoints are exported. This changes the numerical path, not the physical endpoint equations or parameter grids.
+Each sensitivity sweep uses the last converged solution as an initial guess. Intermediate steps limit changes in mean or differential band bending to 25 mV and changes in the transfer velocity to half a decade. The tables report the requested grid points.
 
-Intensity continuation starts from the freshly solved 10 mW cm⁻² baseline and proceeds to 20,30 and separately to 5,3,1 mW cm⁻². Thickness continuation uses the previous thickness as a guess. Because n_* and J_* change, the log-density and current coordinates are rescaled before reuse. Each endpoint is solved at its new L and G(L); stored CSV profiles are never used as solution seeds in a full run.
+The intensity sweep starts at 10 mW/cm². One branch proceeds to 20 and 30 mW/cm², the other to 5, 3 and 1 mW/cm². The thickness sweep proceeds in order of increasing thickness. As the generation rate and thickness change, the code rescales the log densities and currents to preserve their dimensional values in the initial guess.
 
-The protected exponent ranges, inherited from the solver, are [−220,120] for natural-exponential density factors and [−120,120] for the base-10 Faradaic powers. They prevent overflow on Newton trial iterates. Accepted publication states are checked to remain inside the density/interface clipping bounds. Clipping is a numerical guard and is not an additional physical constitutive law.
+To avoid overflow during Newton iterations, the solver limits natural exponents for carrier densities to [−220, 120] and base-10 kinetic exponents to [−120, 120]. The endpoint checks reject states that reach a carrier-density or transfer exponent limit.
 
 ## 6. Forward OWS: current as the outer unknown
 
@@ -121,19 +123,29 @@ Those potentials determine the boundary data for the semiconductor BVP. Compute 
 
 $$F(J)=J_{\rm sem}(V_H(J),V_O(J))-J=0.$$
 
-This automatically enforces both catalyst charge balances. The usual AA current-root tolerances are xtol=2e-9 A/m² and rtol=2e-10; BA uses xtol=rtol=2e-11 in its bracketing solve. The inverse Faradaic potential roots have their separate voltage tolerances. The accepted endpoint is re-solved at the final settings. A failed refinement raises an error instead of silently returning an earlier cached trial. Cache reuse for BB also respects requests for tighter tolerance or larger initial meshes.
+AA uses `xtol=2e-9` A/m² and `rtol=2e-10` for the current root. BA uses `xtol=rtol=2e-11`. Both calculations refine the semiconductor profiles at the resulting potentials and verify the catalyst current balances.
 
-The BA routine additionally solves both catalyst potential balances together with SciPy `root` and checks its success and residual. That is an independent outer-variable formulation using the same spatial model, not an independent discretization.
+For BA, the routine also solves both catalyst balances simultaneously with `scipy.optimize.root`. This checks the scalar current formulation using the same spatial model.
 
-The phenomenological Faradaic expressions, exchange currents, slopes and one-sided reverse limits are exactly SI `eq:faradaic`. Their A/cm² inputs are converted to A/m² for matching the semiconductor currents. No zero-current selection from Table S8 enters these forward-current roots.
+`faradaic_currents_A_m2` evaluates the reversible rate expressions in the SI, including the transport limits for the reverse reactions. It converts A/cm² to A/m² before comparing with the semiconductor current.
 
 ## 7. Dark, catalyst-off and reverse-load states
 
-`solve_dark_equilibrium()` sets both catalyst potentials to 0 V, turns off generation and reports Faradaic exchange as disabled. J_n=J_p=0 and E_F=0 are then the SI dark reference. The older `solve_relaxed_dark()` API supplies a different fixed-redox-voltage numerical seed and is labelled accordingly.
+`solve_dark_equilibrium()` sets both catalyst potentials to 0 V with generation and Faradaic currents set to zero. The Fermi level is uniform, and both carrier currents vanish. The operating-point solver uses a separate initial guess, `solve_relaxed_dark()`, at the two redox potentials.
 
-For an illuminated catalyst-off state only J_sem=0 is required; individual electron and hole currents may cancel. With ideal adaptive contacts the two catalyst exchange balances do not select a unique common mode. The SI gives selected AA/AB/BA voltage separations but no additional charge/common-mode selection constraint. Those values are explicitly supplied comparison data, not reconstructed solutions.
+At full illumination, setting both Faradaic currents to zero gives one independent condition, J_sem = J_n + J_p = 0. Transfer in both directions at each semiconductor–catalyst interface remains in the boundary conditions. The electron and hole currents can be nonzero and cancel.
 
-The BB semiconductor depends only on terminal potential difference. Its photovoltaic open circuit is found from J_sem(Delta V)=0. The optional reverse HOR/ORR load has magnitude I>0, with j_H=I and j_O=−I. The intersection is J_BB(Delta V_load(I))+I=0. Near the gas-consuming limit the code solves in z=−log10(1−I/I_lim), which avoids using the nearly saturated current itself as a poorly conditioned outer coordinate.
+For AA, AB and BA, `solve_open_circuit` evaluates SI Eq. 35 at each trial pair of catalyst potentials. Let
+
+$$r=\max_{0\le x\le L}\left\{\frac{n(x)}{N_C},\frac{p(x)}{N_V}\right\}.$$
+
+The two dimensionless residuals supplied to `scipy.optimize.root` are $J_{\rm sem}/J_*$ and $\ln(r/0.1)$. Each evaluation solves the illuminated boundary-value problem and samples 2,401 points including both interfaces. Initial estimates use the dark barrier heights, the native band bending and $V_T\ln(10)$. For AA and BA the maximum occurs at the CoOₓ surface and involves holes. For AB it occurs at Pt and involves electrons.
+
+For BB, both barriers are fixed. A scalar Brent solve finds the zero of the semiconductor current as a function of potential separation. Shifting both catalyst potentials to give a mean of zero fixes the energy reference.
+
+For all four architectures the final refinement uses a collocation tolerance of 1e-8. The run checks both charge balances to 1e-8 A/m², the selection residual to 1e-8 and the carrier profiles on a 7,201-point grid. The Pt-referenced plot uses E_plot/eV = E_RHE-referenced/eV + V_HER/V. The verification script reads the SI and vector figure separately after the numerical run.
+
+With both product gases present, the reverse current has magnitude $I>0$, with $j_H=I$ and $j_O=-I$. The intersection satisfies $J_{\rm BB}(\Delta V_{\rm load}(I))+I=0$. The code uses $z=-\log_{10}(1-I/I_{\rm lim})$ to resolve currents near the gas transport limit.
 
 A common voltage shift of the two B contacts is a symmetry of the semiconductor block. Energies shift by the opposite signed amount, while densities and currents stay unchanged. The actual Faradaic reactions keep their RHE reference and do not share that invariance. The validator therefore restores the absolute catalyst potentials and re-solves before exporting physical RHE-referenced energies. Gauge-specific JV energies are labelled `*_gauge_eV`.
 
@@ -143,11 +155,19 @@ A common voltage shift of the two B contacts is a symmetry of the semiconductor 
 
 $$J_{\rm gen}=J_{\rm sem}+[-J_p(0)-J_n(L)]+q\int_0^L R\,dx.$$
 
-For forward OWS the bracketed term is J_contact≥0. The integral uses a 2401-point trapezoidal diagnostic, so its error contains sampling/quadrature error in addition to collocation error. A maximum integrated discrepancy of 1e-6 A/m² is accepted. Boundary-transfer agreement is checked at 1e-6 A/m², total-current spatial variation at 1e-8 A/m², and the two catalytic balances normally at 1e-6 A/m², with a stricter 1e-8 check for the baseline BA state. Each audit records the actual values.
+For forward water splitting the bracketed term is the contact recombination current. The integral uses the trapezoidal rule on 2,401 points. The maximum integrated discrepancy is 10⁻⁶ A/m². The code checks boundary transfer to 10⁻⁶ A/m² and spatial uniformity of total current to 10⁻⁸ A/m². Both catalyst balances must close to 10⁻⁶ A/m², tightened to 10⁻⁸ A/m² for the baseline BA and open-circuit states.
 
-The sampled normalized spline ODE defect and the dimensional current reconstructed from differentiated quasi-Fermi splines are also reported. They are diagnostics, not replacements for the collocation tolerance. Large carrier densities amplify small derivative defects and cancellation when energy gradients are reconstructed; a dimensional reconstructed-current discrepancy is not identical to a charge-balance residual. Reference comparisons and optional tighter-mesh endpoint checks address errors in physical outputs separately.
+The validation files also give the sampled spline defect and the current reconstructed from quasi-Fermi-level gradients. Large carrier densities can amplify small derivative errors in the reconstructed current. Separate mesh and quadrature checks quantify their effect on the reported results.
 
-Baseline profiles are compared with immutable upstream profiles, using relative differences for densities and absolute differences for energies/currents. Sensitivity values are compared at identical parameter coordinates with 1e-6 absolute tolerance in their reported units. Thickness comparisons use 1e-7. No numerical result is rounded before comparison. A failed comparison stops reproduction.
+The profile comparisons use relative errors for densities and absolute errors for energies and currents. The tolerance for matching sensitivity points is 10⁻⁶ in the reported units. The thickness comparisons use 10⁻⁷. Missing grid points, nonfinite results in required columns and failed tolerances stop the run.
+
+## 9. Independent comparison with Figure 2 and Table S8
+
+[The checker](../code/check_figure2a.py) reads [Table S8](../verification/Table_S8.tex), the [vector artwork](../verification/Figure_2.pdf) and the calculated CSVs after the solve.
+
+- Table S8. The checker compares each printed number at its own decimal precision and checks whether each architecture exceeds the reversible voltage and supports a forward OWS state.
+- Figure 2a. The checker uses the vertical axis ticks to reconstruct energies relative to Pt. The tolerance is 0.0002 eV at the vector vertices and 0.00002 eV for the catalyst and redox markers. Between vertices, the plotted line must remain within half the printed stroke width of the calculated profile.
+- Figure 2b. The checker uses both axes to read the six marker centers. The voltage and current tolerances are 0.00002 V and 0.00002 mA cm⁻². The checker also compares the printed labels at their displayed precision.
 
 ## References
 

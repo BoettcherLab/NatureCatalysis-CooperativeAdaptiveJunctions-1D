@@ -1,9 +1,5 @@
-# Immutable numerical references
+# Reference data
 
-These are upstream regression inputs, retaining their original numerical precision, column names and historical diagnostic labels. They are not the publication-facing E/eV and V/V schema. Source hashes and the upstream commit are recorded in `provenance/source_verification.json`.
+These original numerical tables provide the baseline for regression tests. They retain the voltage coordinates and column headings of the original calculations. The [publication tables](../publication/) report electron energies in eV and catalyst potentials in V vs RHE.
 
-The canonical `thickness/AA_thickness_sweep_combined_dense.csv` contains the original 31 global and 31 refined thickness points. Redundant export variants from the earlier package are not separate physical data sets and are not required by the updated drivers.
-
-`AB_catalyst_off_Voc_sweep.csv` and `BA_catalyst_off_Voc_sweep.csv` contain historical diagnostic families/asymptotic sweeps. Their `Voc` names do not imply a unique photovoltaic open circuit for an ideal adaptive/floating architecture. They are not the selected comparison states in current SI Table S8 and are not read as inputs to the AA/BA operating-current roots.
-
-No reference CSV is overwritten by a reproduction command. New numerical results are placed in its chosen output directory.
+The 62-point AA thickness grid combines 31 global and 31 refined thicknesses. The AB and BA diagnostic sweeps hold the buried-contact potential fixed and solve for the other contact at zero current. The open-circuit calculation for Table S8 solves for both potentials using the density condition in SI Eq. 35.

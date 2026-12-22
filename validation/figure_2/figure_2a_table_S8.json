@@ -1,0 +1,22 @@
+{
+  "table_S8": {
+    "passed": 36,
+    "total": 36
+  },
+  "figure_2a_profiles": {
+    "passed": 20,
+    "total": 20
+  },
+  "figure_2a_levels": {
+    "passed": 18,
+    "total": 18
+  },
+  "figure_2b_points": {
+    "passed": 6,
+    "total": 6
+  },
+  "max_vertex_difference_eV": 7.837308081581895e-05,
+  "max_vertical_difference_pt": 0.49301905495897796,
+  "max_abs_Jsem_A_m2": 1.1534773136645526e-10,
+  "all_passed": true
+}
