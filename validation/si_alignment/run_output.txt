@@ -102,8 +102,8 @@ thickness 59/62: L=5.01187 um, J=1.36487289 mA/cm^2
 thickness 60/62: L=6.30957 um, J=1.31728818 mA/cm^2
 thickness 61/62: L=7.94328 um, J=1.24303374 mA/cm^2
 thickness 62/62: L=10 um, J=1.14216293 mA/cm^2
-Rendered Figures S16-S19 from /mnt/data/repository_update/release_validation/publication/data
-Completed in 96.5 s: /mnt/data/repository_update/release_validation/publication
+Rendered Figures S16-S19 from release_validation/publication/data
+Completed in 96.5 s: release_validation/publication
 BB reverse load: J=-0.0499973413 mA/cm^2; Delta V=0.152745063 V
 BB gauge/profile checks passed; V_OC=0.15 V
 AA/BA fixed-boundary refinement and quadrature checks passed
@@ -124,4 +124,4 @@ test_srh_and_faradaic_laws_match_upstream (test_model.PhysicalEquationsUnchanged
 Ran 12 tests in 11.577s
 
 OK
-Reproduction and validation completed: /mnt/data/repository_update/release_validation
+Reproduction and validation completed: release_validation

@@ -1,12 +1,12 @@
 # SI notation, dimensions and signs
 
-The reference is the unchanged BA-clarified LaTeX SI in this directory. H/HER denotes x=0 and O/OER denotes x=L. The first architecture letter identifies HER. SI dimensional energy equations use joules and q>0 in coulombs; reported one-electron energies use eV.
+The current open-circuit convention is given in SI Eq. 35 and [Table S8](../verification/Table_S8.tex). H/HER denotes x=0 and O/OER denotes x=L. The first architecture letter identifies HER. SI dimensional energy equations use joules and q>0 in coulombs; reported one-electron energies use eV.
 
 ## Energy and voltage coordinates
 
 $$E_{\rm cat,i}=-qV_{\rm cat,i},\qquad E_{\rm RHE}=0.$$
 
-For an electron level, the numerical mapping is `E_eV = -U_V`. For an **energy difference divided by q**, the mapping is `Delta_E_eV -> Delta_E_over_q_V` with no sign change. In particular, a positive barrier of 0.955 eV corresponds to Phi_B/q=+0.955 V. The code's explicit identity-valued `barrier_voltage_V()` marks this unit conversion; multiplying its eV argument by q and then treating the result as volts would be incorrect.
+For electron levels, `E_eV = -U_V`. The barrier height in eV and its corresponding voltage drop in V have the same numerical value. For example, `barrier_voltage_V(0.955)` returns 0.955 V.
 
 | SI quantity | Internal representation | Public output |
 |---|---|---|
@@ -52,9 +52,9 @@ q\Delta V_{\rm cat}=E_{\rm cat,HER}-E_{\rm cat,OER}.$$
 | b_H, b_O | `b_H_V_dec`, `b_O_V_dec` | 0.100, 0.040 V decade⁻¹ |
 | reverse limiting currents | `jlim_HOR_A_cm2`, `jlim_ORR_A_cm2` | 5e-5 A cm⁻² each |
 
-The code retains `lambda_H`/`lambda_O` as contact switches: 0 is A and 1 is B. These are distinct from the optical wavelength. Intermediate switch values are not additional physical architectures in the SI.
+`lambda_H` and `lambda_O` select the two contact conditions. Zero represents an adaptive contact and one represents a buried contact. `wavelength` is the optical wavelength in meters.
 
-E_CB^ref=+0.400 eV corresponds to the internal reference `Ucb0=-0.400` V. The surface pins are separately calibrated from the chosen E_F=0 dark reference and the native bendings. They are approximately +0.955 and +1.105 eV. Changing a coordinate reference must not silently change those prescribed physical pins.
+The internal coordinate `Ucb0 = -0.400` V places the band reference at +0.400 eV. The physical surface band energies follow from the dark density and the specified native band bending. They are approximately +0.955 eV at Pt and +1.105 eV at CoOₓ.
 
 ## Currents and local transfer signs
 
@@ -83,6 +83,6 @@ have different reference levels. In BA, the second stays fixed at about 0.955 eV
 
 ## Storage precision
 
-A/m² to mA/cm² is division by 10. Densities in m⁻³ to cm⁻³ are division by 1e6. Input intensity in mW/cm² to W/m² is multiplication by 10. CSVs retain numerical precision for regression; figure annotations use approximately three significant figures.
+Divide A/m² by 10 to obtain mA/cm². Divide m⁻³ by 10⁶ to obtain cm⁻³. Multiply mW/cm² by 10 to obtain W/m². CSVs preserve the precision of the numerical results.
 
-The original U/MIEC/counterflow/current_budget names are preserved only in immutable reference material and the compatibility-level internal API. New publication files consistently use the names above. No automatic global string replacement is used to convert energies or reverse a difference's sign.
+Historical tables use `U` for the voltage coordinate and `MIEC` for the catalyst reservoir. The column names and signs in [data/publication](../data/publication/) follow the table above.

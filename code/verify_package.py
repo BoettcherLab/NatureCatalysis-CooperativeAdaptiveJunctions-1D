@@ -1,43 +1,99 @@
 #!/usr/bin/env python3
-"""Verify delivered file sizes/SHA-256 checksums, or deliberately rebuild them.
+"""Check the repository against the file sizes and SHA-256 hashes in MANIFEST_SHA256.csv."""
 
-Normal invocation is read-only. --write replaces MANIFEST_SHA256.csv after a
-reviewed local revision. The manifest excludes itself and transient outputs.
-"""
-from pathlib import Path
 import argparse
 import csv
 import hashlib
-ROOT=Path(__file__).resolve().parents[1]
-EXCLUDED={'.git','.venv','__pycache__','reproduced_output','redrawn_figures'}
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+# Skip local environments and generated results before walking the tree.
+EXCLUDED = {
+    ".git",
+    ".venv",
+    "__pycache__",
+    ".pytest_cache",
+    ".ruff_cache",
+    "reproduced_output",
+    "redrawn_figures",
+}
+MANIFEST = "MANIFEST_SHA256.csv"
+
 
 def files():
-    for p in sorted(ROOT.rglob('*')):
-        if not p.is_file():continue
-        rel=p.relative_to(ROOT)
-        if any(x in EXCLUDED for x in rel.parts):continue
-        if p.name=='MANIFEST_SHA256.csv' or p.suffix in ('.pyc','.pyo'):continue
-        yield p,rel.as_posix()
+    """Yield source and reference files in a stable order, independent of platform."""
+    paths = []
+    for directory, folders, names in os.walk(ROOT):
+        folders[:] = [d for d in folders if d not in EXCLUDED]
+        for name in names:
+            path = Path(directory) / name
+            if path == ROOT / MANIFEST or path.suffix in {".pyc", ".pyo"}:
+                continue
+            paths.append((path, path.relative_to(ROOT).as_posix()))
+    yield from sorted(paths, key=lambda item: item[1])
+
+
+def matches(data, row):
+    """Check both the length and the digest of one file."""
+    return (
+        len(data) == int(row["size_bytes"]) and hashlib.sha256(data).hexdigest() == row["sha256"]
+    )
+
 
 def main():
-    ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--write',action='store_true')
-    args=ap.parse_args();manifest=ROOT/'MANIFEST_SHA256.csv'
+    """Report missing, modified and unexpected files. Only --write replaces the manifest."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--write", action="store_true", help="Rebuild the manifest for a new release"
+    )
+    mode.add_argument(
+        "--git-eol",
+        action="store_true",
+        help="Also check text files after reversing Git's LF to CRLF conversion",
+    )
+    args = parser.parse_args()
+    manifest = ROOT / MANIFEST
     if args.write:
-        with manifest.open('w',newline='') as f:
-            w=csv.writer(f);w.writerow(['relative_path','size_bytes','sha256'])
-            for p,rel in files():w.writerow([rel,p.stat().st_size,hashlib.sha256(p.read_bytes()).hexdigest()])
-        print('Wrote '+str(manifest));return
-    if not manifest.exists():raise SystemExit('Missing MANIFEST_SHA256.csv')
-    rows=list(csv.DictReader(manifest.open()));failed=[];listed=set()
-    for row in rows:
-        rel=row['relative_path'];p=ROOT/rel;listed.add(rel)
-        if not p.is_file():failed.append(rel+' missing');continue
-        if p.stat().st_size!=int(row['size_bytes']) or hashlib.sha256(p.read_bytes()).hexdigest()!=row['sha256']:
-            failed.append(rel+' checksum/size mismatch')
-    extra=set(rel for _,rel in files())-listed
-    failed += [x+' unlisted' for x in sorted(extra)]
-    if failed:raise SystemExit('\n'.join(failed))
-    print(f'Integrity check passed for {len(rows)} files')
+        with manifest.open("w", encoding="utf-8", newline="") as stream:
+            writer = csv.writer(stream, lineterminator="\n")
+            writer.writerow(["relative_path", "size_bytes", "sha256"])
+            for path, rel in files():
+                data = path.read_bytes()
+                writer.writerow([rel, len(data), hashlib.sha256(data).hexdigest()])
+        print(f"Wrote {manifest}")
+        return
 
-if __name__=='__main__':main()
+    if not manifest.is_file():
+        raise SystemExit(f"Missing {MANIFEST}")
+    with manifest.open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    if not rows:
+        raise SystemExit("The manifest is empty.")
+    actual = {rel: p for p, rel in files()}
+    failures = []
+    converted = 0
+    for row in rows:
+        rel = row["relative_path"]
+        path = actual.pop(rel, None)
+        if path is None:
+            failures.append(f"{rel} missing or duplicated in manifest")
+            continue
+        data = path.read_bytes()
+        if matches(data, row):
+            continue
+        if args.git_eol and b"\0" not in data and matches(data.replace(b"\r\n", b"\n"), row):
+            converted += 1
+        else:
+            failures.append(f"{rel} checksum or size mismatch")
+    failures.extend(f"{rel} unlisted" for rel in sorted(actual))
+    if failures:
+        raise SystemExit("\n".join(failures))
+    if converted:
+        print(f"Matched {converted} text files after reversing Git line-ending conversion.")
+    print(f"Integrity check passed for {len(rows)} files")
+
+
+if __name__ == "__main__":
+    main()

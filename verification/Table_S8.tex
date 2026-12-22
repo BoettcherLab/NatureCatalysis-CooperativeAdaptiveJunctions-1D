@@ -1,0 +1,26 @@
+\begin{table}[ht]
+\centering
+\caption{\textbf{Adaptive and buried architectures at 10 mW cm$^{-2}$.} The calculated open-circuit potentials and their differences correspond to the profiles in Figure~2a. ``Catalyst-off'' means that Faradaic reactions were disabled to provide an upper-limit estimate of the photovoltage. Finite-current entries are reported only for architectures that support forward OWS with the kinetic model we implemented.}
+\label{tab:architectures}
+\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Architecture & AA & AB & BA & BB \\
+\midrule
+HER-side contact & adaptive & adaptive & buried & buried \\
+OER-side contact & adaptive & buried & adaptive & buried \\
+Catalyst-off $V_{\rm cat,HER}$ (V vs RHE) &
+$-0.681754$ & $-0.896053$ & $-0.134223$ & $-0.075000$ \\
+Catalyst-off $V_{\rm cat,OER}$ (V vs RHE) &
+$+2.035629$ & $-0.199823$ & $+2.035629$ & $+0.075000$ \\
+Selected catalyst-off $\Delta V_{\rm cat}$ (V) &
+2.717 & 0.696 & 2.170 & 0.150 \\
+Exceeds 1.229 V? & yes & no & yes & no \\
+Forward OWS in model? & yes & no & yes & no \\
+$J_{\rm OWS}$ (mA cm$^{-2}$) & 0.945 & --- & 0.0304 & --- \\
+$E_{\rm cat,HER}$ (eV) & $+0.298$ & --- & $+0.148$ & --- \\
+$E_{\rm cat,OER}$ (eV) & $-1.59$ & --- & $-1.53$ & --- \\
+Operating $\Delta V_{\rm cat}$ (V) & 1.89 & --- & 1.68 & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
